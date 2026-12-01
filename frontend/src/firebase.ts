@@ -10,11 +10,11 @@ import {
 import {
   getFirestore,
   doc,
-  getDoc,
   getDocFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
+  runTransaction,
   collection,
   query,
   where,
@@ -143,91 +143,105 @@ function getDefaultDeviceLabel(platform: ClientPlatform): string {
   return platform === "mobile-web" ? "Mobile Browser" : "Web Browser";
 }
 
+const inFlightProfileSyncs = new Map<string, Promise<UserProfileRecord | null>>();
+const inFlightSessionSyncs = new Map<string, Promise<BackendAuthStatus | null>>();
+
 export async function syncUserProfile(
   user: User,
   platform: ClientPlatform = "web"
 ): Promise<UserProfileRecord | null> {
   if (!user?.uid) return null;
-  const userPath = `users/${user.uid}`;
-  const userDocRef = doc(db, "users", user.uid);
 
-  const safeEmail = (user.email || `${user.uid}@operator.local`).trim().slice(0, 256);
-  const safeDisplayName = (user.displayName || safeEmail.split("@")[0] || "Warehouse Operator")
-    .trim()
-    .slice(0, 100);
-  const safePhoto = (user.photoURL || "").trim().slice(0, 512);
-  const safeDevice = getDefaultDeviceLabel(platform).slice(0, 100);
-
-  let existingSnap;
-  try {
-    existingSnap = await getDoc(userDocRef);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, userPath);
+  const existingPromise = inFlightProfileSyncs.get(user.uid);
+  if (existingPromise) {
+    return existingPromise;
   }
 
-  if (!existingSnap.exists()) {
-    const newProfile: Record<string, unknown> = {
-      userId: user.uid,
-      email: safeEmail,
-      displayName: safeDisplayName,
-      role: "operator",
-      platform,
-      deviceName: safeDevice,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    if (safePhoto) {
-      newProfile.photoURL = safePhoto;
-    }
+  const syncPromise = (async (): Promise<UserProfileRecord | null> => {
+    const userPath = `users/${user.uid}`;
+    const userDocRef = doc(db, "users", user.uid);
+
+    const safeEmail = (user.email || `${user.uid}@operator.local`).trim().slice(0, 256);
+    const safeDisplayName = (user.displayName || safeEmail.split("@")[0] || "Warehouse Operator")
+      .trim()
+      .slice(0, 100);
+    const safePhoto = (user.photoURL || "").trim().slice(0, 512);
+    const safeDevice = getDefaultDeviceLabel(platform).slice(0, 100);
+
+    let opType: OperationType = OperationType.WRITE;
 
     try {
-      await setDoc(userDocRef, newProfile);
+      return await runTransaction(db, async (tx) => {
+        opType = OperationType.GET;
+        const existingSnap = await tx.get(userDocRef);
+
+        if (!existingSnap.exists()) {
+          opType = OperationType.CREATE;
+          const newProfile: Record<string, unknown> = {
+            userId: user.uid,
+            email: safeEmail,
+            displayName: safeDisplayName,
+            role: "operator",
+            platform,
+            deviceName: safeDevice,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (safePhoto) {
+            newProfile.photoURL = safePhoto;
+          }
+          tx.set(userDocRef, newProfile);
+
+          return {
+            userId: user.uid,
+            email: safeEmail,
+            displayName: safeDisplayName,
+            photoURL: safePhoto || undefined,
+            role: "operator" as const,
+            platform,
+            deviceName: safeDevice,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+
+        opType = OperationType.UPDATE;
+        const updatePayload: Record<string, unknown> = {
+          email: safeEmail,
+          displayName: safeDisplayName,
+          platform,
+          deviceName: safeDevice,
+          updatedAt: serverTimestamp(),
+        };
+        if (safePhoto) {
+          updatePayload.photoURL = safePhoto;
+        }
+        tx.update(userDocRef, updatePayload);
+
+        const data = existingSnap.data();
+        return {
+          userId: user.uid,
+          email: safeEmail,
+          displayName: safeDisplayName,
+          photoURL: safePhoto || data.photoURL,
+          role: data.role || "operator",
+          platform,
+          deviceName: safeDevice,
+          createdAt: formatFirestoreDate(data.createdAt),
+          updatedAt: new Date().toISOString(),
+        };
+      });
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, userPath);
+      handleFirestoreError(err, opType, userPath);
     }
+  })();
 
-    return {
-      userId: user.uid,
-      email: safeEmail,
-      displayName: safeDisplayName,
-      photoURL: safePhoto || undefined,
-      role: "operator",
-      platform,
-      deviceName: safeDevice,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-  }
-
-  const updatePayload: Record<string, unknown> = {
-    email: safeEmail,
-    displayName: safeDisplayName,
-    platform,
-    deviceName: safeDevice,
-    updatedAt: serverTimestamp(),
-  };
-  if (safePhoto) {
-    updatePayload.photoURL = safePhoto;
-  }
-
+  inFlightProfileSyncs.set(user.uid, syncPromise);
   try {
-    await updateDoc(userDocRef, updatePayload);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, userPath);
+    return await syncPromise;
+  } finally {
+    inFlightProfileSyncs.delete(user.uid);
   }
-
-  const data = existingSnap.data();
-  return {
-    userId: user.uid,
-    email: safeEmail,
-    displayName: safeDisplayName,
-    photoURL: safePhoto || data.photoURL,
-    role: data.role || "operator",
-    platform,
-    deviceName: safeDevice,
-    createdAt: formatFirestoreDate(data.createdAt),
-    updatedAt: new Date().toISOString(),
-  };
 }
 
 export async function getAuthIdToken(forceRefresh = false): Promise<string | null> {
@@ -269,30 +283,46 @@ export async function syncBackendSession(
   platform: ClientPlatform = "web",
   appVersion = "1.0.0"
 ): Promise<BackendAuthStatus | null> {
-  const token = await getAuthIdToken();
-  if (!token) return null;
+  const uid = auth.currentUser?.uid;
+  if (!uid) return null;
 
-  const deviceName = getDefaultDeviceLabel(platform);
-  const res = await fetch(apiUrl("/api/auth/session"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      "X-Client-Platform": platform,
-    },
-    body: JSON.stringify({
-      platform,
-      deviceName,
-      appVersion,
-    }),
-  });
+  const key = `${uid}:${platform}`;
+  const existing = inFlightSessionSyncs.get(key);
+  if (existing) return existing;
 
-  if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.error || `Backend session sync failed (HTTP ${res.status})`);
+  const promise = (async () => {
+    const token = await getAuthIdToken();
+    if (!token) return null;
+
+    const deviceName = getDefaultDeviceLabel(platform);
+    const res = await fetch(apiUrl("/api/auth/session"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        "X-Client-Platform": platform,
+      },
+      body: JSON.stringify({
+        platform,
+        deviceName,
+        appVersion,
+      }),
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Backend session sync failed (HTTP ${res.status})`);
+    }
+
+    return fetchBackendAuthMe();
+  })();
+
+  inFlightSessionSyncs.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightSessionSyncs.delete(key);
   }
-
-  return fetchBackendAuthMe();
 }
 
 export async function fetchBackendAuthMe(): Promise<BackendAuthStatus | null> {
