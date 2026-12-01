@@ -1,0 +1,245 @@
+{
+  "entities": {
+    "userProfile": {
+      "title": "UserProfile",
+      "description": "Registered operator profile shared across web dashboard and Android APK",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address",
+          "maxLength": 256
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional Google profile photo URL",
+          "maxLength": 512
+        },
+        "role": {
+          "type": "string",
+          "description": "Operator permission role",
+          "enum": ["operator", "lead", "engineer"],
+          "maxLength": 30
+        },
+        "platform": {
+          "type": "string",
+          "description": "Last active client platform",
+          "enum": ["web", "android", "mobile-web"],
+          "maxLength": 20
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Optional device or browser label",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated"
+        }
+      },
+      "required": ["userId", "email", "displayName", "role", "platform", "createdAt", "updatedAt"]
+    },
+    "warehouseLayout": {
+      "title": "WarehouseLayout",
+      "description": "Custom warehouse layout configuration with saved dynamic obstacles",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique layout document ID",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "User-assigned name for the warehouse floorplan",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the creator",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "obstacles": {
+          "type": "array",
+          "description": "Bounded list of integer obstacle cell indices (max 50)"
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional layout note or facility code",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when layout was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when layout was updated"
+        }
+      },
+      "required": ["id", "name", "userId", "obstacles", "createdAt", "updatedAt"]
+    },
+    "fleetMission": {
+      "title": "FleetMission",
+      "description": "Mission dispatch record synced between web dashboard and Android APK",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mission identifier",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "description": "Operator UID who dispatched or logged this mission",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "amrId": {
+          "type": "string",
+          "description": "Identifier of the assigned robot",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "taskType": {
+          "type": "string",
+          "description": "Type of mission",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "startNode": {
+          "type": "string",
+          "description": "Starting waypoint or pickup bay",
+          "maxLength": 50
+        },
+        "destNode": {
+          "type": "string",
+          "description": "Destination waypoint or packing dock",
+          "maxLength": 50
+        },
+        "priority": {
+          "type": "number",
+          "description": "Dispatch priority (1 to 5)"
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional operator dispatch note",
+          "maxLength": 120
+        },
+        "source": {
+          "type": "string",
+          "description": "Client platform that originated the mission",
+          "enum": ["web", "android", "mobile-web", "mobile+ble"],
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "description": "Mission lifecycle status",
+          "enum": ["dispatched", "in_transit", "completed", "halted"],
+          "maxLength": 30
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when mission was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when mission was last updated"
+        }
+      },
+      "required": ["id", "userId", "amrId", "taskType", "status", "createdAt", "updatedAt"]
+    },
+    "pairedDevice": {
+      "title": "PairedDevice",
+      "description": "Operator paired Android, Wi-Fi, or Bluetooth hardware device",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique paired device ID",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable device name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "transport": {
+          "type": "string",
+          "description": "Connection transport type",
+          "enum": ["android-apk", "wifi", "bluetooth-ble", "bluetooth-serial", "windows-bt"],
+          "maxLength": 30
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Network address, MAC, or device identifier",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when device was paired"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when device was updated"
+        }
+      },
+      "required": ["id", "userId", "name", "transport", "endpoint", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "userProfile",
+      "description": "Private operator profile records indexed by Firebase Auth UID"
+    },
+    "/layouts/{layoutId}": {
+      "schema": "warehouseLayout",
+      "description": "Saved custom warehouse layouts owned by authenticated operators"
+    },
+    "/missions/{missionId}": {
+      "schema": "fleetMission",
+      "description": "Dispatched autonomous fleet mission logs synced across web and Android APK"
+    },
+    "/devices/{deviceId}": {
+      "schema": "pairedDevice",
+      "description": "Paired hardware and mobile device records owned by authenticated operators"
+    }
+  }
+}

@@ -1,0 +1,190 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints (called on both create and update) ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'email', 'displayName', 'role', 'platform', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'email', 'displayName', 'photoURL', 'role', 'platform', 'deviceName', 'createdAt', 'updatedAt']) &&
+             isValidId(data.userId) &&
+             data.userId == request.auth.uid &&
+             data.email is string && data.email.size() > 0 && data.email.size() <= 256 &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 100 &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512)) &&
+             data.role is string && data.role.size() <= 30 && data.role in ['operator', 'lead', 'engineer'] &&
+             data.platform is string && data.platform.size() <= 20 && data.platform in ['web', 'android', 'mobile-web'] &&
+             (!('deviceName' in data) || (data.deviceName is string && data.deviceName.size() <= 100)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidLayout(data) {
+      return data.keys().hasAll(['id', 'name', 'userId', 'obstacles', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'name', 'userId', 'obstacles', 'description', 'createdAt', 'updatedAt']) &&
+             isValidId(data.id) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             isValidId(data.userId) &&
+             data.userId == request.auth.uid &&
+             data.obstacles is list && data.obstacles.size() <= 50 &&
+             (data.obstacles.size() == 0 || data.obstacles[0] is number) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 250)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidMission(data) {
+      return data.keys().hasAll(['id', 'userId', 'amrId', 'taskType', 'status', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'userId', 'amrId', 'taskType', 'startNode', 'destNode', 'priority', 'note', 'source', 'status', 'createdAt', 'updatedAt']) &&
+             isValidId(data.id) &&
+             isValidId(data.userId) &&
+             data.userId == request.auth.uid &&
+             data.amrId is string && data.amrId.size() > 0 && data.amrId.size() <= 32 &&
+             data.taskType is string && data.taskType.size() > 0 && data.taskType.size() <= 50 &&
+             (!('startNode' in data) || (data.startNode is string && data.startNode.size() <= 50)) &&
+             (!('destNode' in data) || (data.destNode is string && data.destNode.size() <= 50)) &&
+             (!('priority' in data) || (data.priority is int && data.priority >= 1 && data.priority <= 5)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 120)) &&
+             (!('source' in data) || (data.source is string && data.source.size() <= 20 && data.source in ['web', 'android', 'mobile-web', 'mobile+ble'])) &&
+             data.status is string && data.status.size() <= 30 && data.status in ['dispatched', 'in_transit', 'completed', 'halted'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidDevice(data) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'transport', 'endpoint', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'userId', 'name', 'transport', 'endpoint', 'createdAt', 'updatedAt']) &&
+             isValidId(data.id) &&
+             isValidId(data.userId) &&
+             data.userId == request.auth.uid &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.transport is string && data.transport.size() <= 30 && data.transport in ['android-apk', 'wifi', 'bluetooth-ble', 'bluetooth-serial', 'windows-bt'] &&
+             data.endpoint is string && data.endpoint.size() <= 200 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users collection (Strict PII isolation: owner-only, no list, no self-role escalation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow create: if isVerifiedUser() &&
+                      isValidId(userId) &&
+                      isOwner(userId) &&
+                      isValidUserProfile(incoming()) &&
+                      incoming().userId == userId &&
+                      incoming().role == 'operator' &&
+                      incoming().createdAt == request.time &&
+                      incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+                      isValidId(userId) &&
+                      isOwner(userId) &&
+                      isValidUserProfile(incoming()) &&
+                      incoming().userId == existing().userId &&
+                      incoming().role == existing().role &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'platform', 'deviceName', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. Layouts collection (Owner-scoped floorplans)
+    match /layouts/{layoutId} {
+      allow get: if isSignedIn() && isValidId(layoutId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+                      isValidId(layoutId) &&
+                      isValidLayout(incoming()) &&
+                      incoming().id == layoutId &&
+                      incoming().createdAt == request.time &&
+                      incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+                      isValidId(layoutId) &&
+                      isValidLayout(incoming()) &&
+                      existing().userId == request.auth.uid &&
+                      incoming().id == existing().id &&
+                      incoming().userId == existing().userId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'obstacles', 'description', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(layoutId) && existing().userId == request.auth.uid;
+    }
+
+    // 3. Missions collection (Owner-scoped fleet mission logs with terminal-state lock)
+    match /missions/{missionId} {
+      allow get: if isSignedIn() && isValidId(missionId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+                      isValidId(missionId) &&
+                      isValidMission(incoming()) &&
+                      incoming().id == missionId &&
+                      incoming().createdAt == request.time &&
+                      incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+                      isValidId(missionId) &&
+                      isValidMission(incoming()) &&
+                      existing().userId == request.auth.uid &&
+                      existing().status != 'completed' &&
+                      incoming().id == existing().id &&
+                      incoming().userId == existing().userId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(missionId) && existing().userId == request.auth.uid;
+    }
+
+    // 4. Paired Devices collection (Owner-scoped Android/Wi-Fi/BLE devices)
+    match /devices/{deviceId} {
+      allow get: if isSignedIn() && isValidId(deviceId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+                      isValidId(deviceId) &&
+                      isValidDevice(incoming()) &&
+                      incoming().id == deviceId &&
+                      incoming().createdAt == request.time &&
+                      incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+                      isValidId(deviceId) &&
+                      isValidDevice(incoming()) &&
+                      existing().userId == request.auth.uid &&
+                      incoming().id == existing().id &&
+                      incoming().userId == existing().userId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'transport', 'endpoint', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(deviceId) && existing().userId == request.auth.uid;
+    }
+  }
+}
