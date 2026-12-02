@@ -31,6 +31,7 @@ export default defineConfig(() => {
       proxy: {
         '/api': 'http://localhost:3000',
         '/fleet-ws': { target: 'ws://localhost:3000', ws: true },
+        '/zenoh-ws': { target: 'ws://localhost:3000', ws: true },
         '/live': { target: 'ws://localhost:3000', ws: true },
       },
     },

@@ -984,6 +984,8 @@
       }
 
       .log-tag-p2p { color: var(--accent-cyan); }
+      .log-tag-sipp { color: #34d399; }
+      .log-tag-zenoh { color: #a78bfa; }
       .log-tag-deconflict { color: var(--accent-amber); }
       .log-tag-detour { color: var(--accent-purple); }
       .log-tag-obstacle { color: var(--accent-red); }
@@ -1594,6 +1596,8 @@
                 <div style="display:flex; gap:6px;">
                   <select id="log-filter" class="log-filter-select">
                     <option value="ALL">All Packets</option>
+                    <option value="SIPP">SIPP Planner</option>
+                    <option value="ZENOH">Eclipse Zenoh P2P</option>
                     <option value="CONFLICT">Conflicts & Yields</option>
                     <option value="DETOUR">Path Replanning</option>
                     <option value="P2P">Peer Broadcasts</option>
@@ -1645,34 +1649,57 @@
               </div>
             </div>
 
+            <!-- Live SIPP & Eclipse Zenoh Engine Telemetry Card -->
+            <div class="info-box" id="sipp-zenoh-metrics-card" style="background: rgba(15, 23, 42, 0.95); border: 1px solid var(--border-bright);">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <h4 style="color:#34d399; font-size:12px; margin:0;">SIPP Planner &amp; Eclipse Zenoh P2P</h4>
+                <span id="badge-zenoh-mode" style="font-size:9.5px; font-family:var(--font-mono); padding:2px 6px; border-radius:4px; background:rgba(167,139,250,0.14); border:1px solid rgba(167,139,250,0.32); color:#c4b5fd;">ZENOH MESH</span>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; font-family:var(--font-mono); font-size:10.5px;">
+                <div style="background:rgba(6,9,17,0.7); border:1px solid var(--border-subtle); border-radius:5px; padding:6px 8px;">
+                  <div style="font-size:9px; color:var(--text-muted);">PATHFINDER</div>
+                  <div id="metric-sipp-mode" style="color:#34d399; font-weight:700;">SIPP (Safe-Interval)</div>
+                </div>
+                <div style="background:rgba(6,9,17,0.7); border:1px solid var(--border-subtle); border-radius:5px; padding:6px 8px;">
+                  <div style="font-size:9px; color:var(--text-muted);">AVG SOLVE / WAITS</div>
+                  <div id="metric-sipp-solve" style="color:var(--accent-cyan); font-weight:700;">0.00 ms • 0 waits</div>
+                </div>
+                <div style="background:rgba(6,9,17,0.7); border:1px solid var(--border-subtle); border-radius:5px; padding:6px 8px;">
+                  <div style="font-size:9px; color:var(--text-muted);">ZENOH PUB/SUB RATE</div>
+                  <div id="metric-zenoh-rate" style="color:#c4b5fd; font-weight:700;">0 msg/s</div>
+                </div>
+                <div style="background:rgba(6,9,17,0.7); border:1px solid var(--border-subtle); border-radius:5px; padding:6px 8px;">
+                  <div style="font-size:9px; color:var(--text-muted);">ZENOH PUB / SUBS</div>
+                  <div id="metric-zenoh-peers" style="color:var(--text-primary); font-weight:700;">0 pubs • 0 subs</div>
+                </div>
+              </div>
+              <div id="metric-zenoh-keys" style="margin-top:8px; font-family:var(--font-mono); font-size:9.5px; color:var(--text-muted); word-break:break-all;">
+                KeyExpr: edgefleet/amr/*/horizon • edgefleet/amr/*/telemetry • edgefleet/obstacles/dynamic
+              </div>
+            </div>
+
             <div class="info-box">
-              <h4>Edge-AI Distributed Coordination Protocol</h4>
-              <p>Unlike legacy automated guided vehicles (AGVs) that rely on a central server with single points of failure, this system runs full decentralized peer-to-peer (P2P) negotiation directly on edge microcontrollers.</p>
+              <h4>SIPP + Eclipse Zenoh Distributed Protocol</h4>
+              <p>Each AMR computes time-optimal, collision-free shortest paths using <strong>SIPP (Safe Interval Path Planning)</strong> and shares space-time horizons peer-to-peer over <strong>Eclipse Zenoh</strong> key expressions.</p>
             </div>
 
             <div class="info-box" style="margin-top:4px;">
               <h4>How It Works:</h4>
               <div class="flow-step">
-                <strong>1. Space-Time Horizon Prediction:</strong>
-                Each AMR computes its projected trajectory vector <code>[(x0, y0, t0), ..., (xn, yn, tn)]</code> up to 5 seconds into the future based on its kinematic constraints.
+                <strong>1. SIPP Safe-Interval Shortest Path:</strong>
+                Each grid cell tracks collision-free time intervals <code>[t_start, t_end]</code> computed from higher-priority peers' trajectories. SIPP searches <code>(cell, safeInterval)</code> states with a binary min-heap to find the earliest arrival path—including optimal brief waits—with automatic A* fallback.
               </div>
               <div class="flow-step">
-                <strong>2. P2P Neighborhood Broadcast:</strong>
-                AMRs broadcast their space-time horizons over local ad-hoc radio (DSRC/C-V2X) to any neighbor within their 180px communication horizon.
+                <strong>2. Eclipse Zenoh P2P Key-Expression Pub/Sub:</strong>
+                AMRs declare Zenoh publishers on <code>edgefleet/amr/{id}/horizon</code> and <code>edgefleet/amr/{id}/telemetry</code> and subscribe to <code>edgefleet/amr/*/horizon</code> and <code>edgefleet/obstacles/**</code> over the built-in <code>/zenoh-ws</code> router (or any external <code>zenohd</code> router configured in Tuning).
               </div>
               <div class="flow-step">
                 <strong>3. Deterministic Priority Deconfliction:</strong>
-                When two horizons overlap within clearance distance, both AMRs calculate the same deterministic priority ranking:
-                <br>• Emergency/Critical Battery: <strong>Priority 5</strong>
-                <br>• High-Priority Express Cargo: <strong>Priority 4</strong>
-                <br>• Loaded Transport: <strong>Priority 3</strong>
-                <br>• Returning / Empty: <strong>Priority 2</strong>
-                <br>• Tie-Breaker: Deterministic AMR-ID hash.
-                <br>The lower-priority AMR proactively yields or slows down at the intersection entrance.
+                Higher-priority AMRs reserve safe intervals first (P5 Emergency Battery ➔ P4 Express ➔ P3 Loaded ➔ P2 Empty, tie-broken by AMR ID), while real-time P2P horizon checks act as a secondary collision guard.
               </div>
               <div class="flow-step">
                 <strong>4. Dynamic Local Obstacle Avoidance:</strong>
-                On-board 2D LIDAR sensors continuously detect unknown obstacles (spills/dropped pallets) and dynamically invoke local A* replanning without contacting any central controller.
+                Dropped floor obstacles publish immediately to <code>edgefleet/obstacles/dynamic</code> and trigger local SIPP replanning on affected AMRs without any central bottleneck.
               </div>
             </div>
           </div>
@@ -1859,6 +1886,36 @@
             </div>
             <input type="range" id="cfg-horizon" class="form-range" min="1.5" max="8.0" step="0.5" value="4.5" />
             <span style="font-size:9.5px; color:var(--text-muted);">Future trajectory look-ahead time window computed by kinematics.</span>
+          </div>
+
+          <div class="form-group">
+            <div class="form-label">
+              <span>Shortest-Path Algorithm</span>
+              <span id="lbl-cfg-planner" style="color:#34d399; font-weight:700;">SIPP</span>
+            </div>
+            <select id="cfg-planner-mode" class="form-input" style="background:#060911; color:var(--text-primary);">
+              <option value="SIPP">SIPP (Safe Interval Path Planning — Recommended)</option>
+              <option value="ASTAR">Spatial A* (Legacy 2D Grid + Reactive Yield)</option>
+            </select>
+            <span style="font-size:9.5px; color:var(--text-muted);">SIPP plans time-stamped collision-free paths over safe intervals with automatic A* fallback.</span>
+          </div>
+
+          <div class="form-group">
+            <div class="form-label">
+              <span>SIPP Safe-Interval Time Margin</span>
+              <span id="lbl-cfg-sipp-margin" style="color:#34d399; font-weight:700;">1.0 s</span>
+            </div>
+            <input type="range" id="cfg-sipp-margin" class="form-range" min="0.4" max="2.5" step="0.1" value="1.0" />
+            <span style="font-size:9.5px; color:var(--text-muted);">Temporal safety buffer reserved around higher-priority robot cell crossings.</span>
+          </div>
+
+          <div class="form-group">
+            <div class="form-label">
+              <span>Eclipse Zenoh Router URL (Optional External zenohd)</span>
+              <span id="lbl-cfg-zenoh-status" style="color:#c4b5fd; font-weight:700;">Built-in /zenoh-ws</span>
+            </div>
+            <input type="text" id="cfg-zenoh-url" class="form-input" placeholder="Leave blank for built-in /zenoh-ws, or enter ws://localhost:10000" />
+            <span style="font-size:9.5px; color:var(--text-muted);">Connect to an external zenohd router (zenoh-plugin-remote-api WS or zenoh-plugin-webserver HTTP).</span>
           </div>
 
           <div class="form-group">
@@ -2056,7 +2113,10 @@
         const GRID_ROWS = Math.floor(WORLD_H / CELL_SIZE);
 
         // Mutable System & Physics Parameters (modifiable via Manual Tuner & JSON)
-        let COMMS_RADIUS = 180; // P2P radio broadcast range
+        let simTime = 0;
+        let PLANNER_MODE = 'SIPP'; // 'SIPP' | 'ASTAR'
+        let SIPP_TIME_MARGIN = 1.0; // seconds safe-interval reservation buffer
+        let COMMS_RADIUS = 180; // Eclipse Zenoh P2P radio discovery range
         let SAFETY_RADIUS = 26; // Hard collision bubble
         let YIELD_CLEARANCE = 44; // Space-time conflict trigger distance
         let HORIZON_SECONDS = 4.5;
@@ -2144,13 +2204,15 @@
             dynamicObstacles.delete(idx);
             grid[idx] = 0;
             addTelemetry('OBSTACLE', `Obstacle removed at (${c * CELL_SIZE}, ${r * CELL_SIZE})`);
+            window.__ZENOH_P2P__?.put('edgefleet/obstacles/dynamic', { action: 'remove', col: c, row: r, idx, simTime });
           } else {
             dynamicObstacles.add(idx);
             grid[idx] = 2;
             playObstacleBeep();
             addTelemetry('OBSTACLE', `Dynamic obstacle placed at Grid[${c},${r}] (Cell: ${c * CELL_SIZE},${r * CELL_SIZE})`);
+            window.__ZENOH_P2P__?.put('edgefleet/obstacles/dynamic', { action: 'add', col: c, row: r, idx, simTime });
             
-            // Check if any AMR is affected and trigger local dynamic replanning
+            // Check if any AMR is affected and trigger local dynamic SIPP/A* replanning
             fleet.forEach(amr => {
               const d = Math.hypot(amr.x - (c * CELL_SIZE + CELL_SIZE / 2), amr.y - (r * CELL_SIZE + CELL_SIZE / 2));
               if (d < 220) {
@@ -2166,6 +2228,7 @@
           });
           dynamicObstacles.clear();
           addTelemetry('OBSTACLE', 'All dynamic floor obstacles cleared.');
+          window.__ZENOH_P2P__?.put('edgefleet/obstacles/dynamic', { action: 'clear', simTime });
           fleet.forEach(amr => amr.replan());
         }
 
@@ -2355,13 +2418,28 @@
             this.pathIndex = 0;
             this.predictedHorizon = []; // Space-time horizon: [{ x, y, t, heading }]
             
-            // P2P Deconfliction Engine
+            // P2P Deconfliction & Eclipse Zenoh Session State
+            this.plannerAlgorithm = PLANNER_MODE;
             this.yieldingTo = null; // AMR instance
             this.yieldTimer = 0;
             this.yieldDuration = 0;
             this.spaceTimeConflictPoint = null; // { x, y, timeToConflict, peerId }
             this.peersInRange = new Set();
             this.tempAvoidArea = new Set();
+            this.zenohPeerHorizons = new Map(); // peerId -> Zenoh horizon sample payload
+            this.zenohHorizonPub = null;
+            this.zenohTelemetryPub = null;
+            this.lastZenohHorizonPubTime = -1;
+            this.lastZenohTelemetryPubTime = -1;
+            this.lastDetourTime = -10;
+            this.blockedByPeerTimer = 0;
+            this.detourGraceUntil = 0;
+            this.deadlockEscapeUntil = 0;
+            this.escapeWaypoint = null;
+            this.stallTimer = 0;
+            this.lastProgressX = this.x;
+            this.lastProgressY = this.y;
+            this.blockedRetryTimer = 0;
             
             // Initial task assignment
             this.assignNextTask(config.initialDestination);
@@ -2401,22 +2479,184 @@
             this.replan();
           }
 
-          replan() {
-            if (!this.currentTargetStation) return;
+          getPriorityRank() {
+            const escapeBoost = simTime < this.deadlockEscapeUntil ? 600 : 0;
+            return escapeBoost + this.priority * 100 + (this.id.charCodeAt(4) || 0);
+          }
+
+          bindZenohNode(zenoh) {
+            if (!zenoh || this.zenohHorizonPub) return;
+            this.zenohHorizonPub = zenoh.declarePublisher(`edgefleet/amr/${this.id}/horizon`);
+            this.zenohTelemetryPub = zenoh.declarePublisher(`edgefleet/amr/${this.id}/telemetry`);
+
+            zenoh.declareSubscriber('edgefleet/amr/*/horizon', (sample) => {
+              const data = sample?.payload;
+              if (!data || data.robotId === this.id) return;
+              this.zenohPeerHorizons.set(data.robotId, data);
+            });
+
+            zenoh.declareQueryable(`edgefleet/amr/${this.id}/status`, () => ({
+              robotId: this.id,
+              name: this.name,
+              x: Math.round(this.x),
+              y: Math.round(this.y),
+              battery: Math.round(this.battery),
+              state: this.state,
+              priority: this.priority,
+              planner: this.plannerAlgorithm,
+              target: this.currentTargetStation?.name || null,
+            }));
+          }
+
+          publishZenohHorizon(force = false) {
+            const zenoh = window.__ZENOH_P2P__;
+            if (!zenoh) return;
+            if (!this.zenohHorizonPub) this.bindZenohNode(zenoh);
+            if (!force && simTime - this.lastZenohHorizonPubTime < 0.14) return;
+            this.lastZenohHorizonPubTime = simTime;
+
+            const payload = {
+              robotId: this.id,
+              priority: this.priority,
+              rank: this.getPriorityRank(),
+              state: this.state,
+              x: this.x,
+              y: this.y,
+              speed: this.speed || this.maxSpeed,
+              simTime,
+              planner: this.plannerAlgorithm,
+              pathIndex: this.pathIndex,
+              path: this.path.slice(this.pathIndex, this.pathIndex + 24),
+              predictedHorizon: this.predictedHorizon,
+            };
+            this.zenohHorizonPub.put(payload, { relayToRouter: force || simTime % 0.6 < 0.16 });
+            packetsCountInWindow++;
+          }
+
+          publishZenohTelemetry() {
+            const zenoh = window.__ZENOH_P2P__;
+            if (!zenoh) return;
+            if (!this.zenohTelemetryPub) this.bindZenohNode(zenoh);
+            if (simTime - this.lastZenohTelemetryPubTime < 0.8) return;
+            this.lastZenohTelemetryPubTime = simTime;
+
+            this.zenohTelemetryPub.put(
+              {
+                robotId: this.id,
+                name: this.name,
+                x: Math.round(this.x),
+                y: Math.round(this.y),
+                heading: Number(this.heading.toFixed(2)),
+                speed: Math.round(this.speed),
+                battery: Math.round(this.battery),
+                state: this.state,
+                priority: this.priority,
+                planner: this.plannerAlgorithm,
+                target: this.currentTargetStation?.name || null,
+                simTime: Number(simTime.toFixed(2)),
+              },
+              { relayToRouter: true }
+            );
+          }
+
+          replan(overrideTarget = null, preferredAvoid = undefined) {
+            const goalTarget = overrideTarget || this.currentTargetStation;
+            if (!goalTarget) return;
             const startCol = Math.max(1, Math.min(GRID_COLS - 2, Math.floor(this.x / CELL_SIZE)));
             const startRow = Math.max(1, Math.min(GRID_ROWS - 2, Math.floor(this.y / CELL_SIZE)));
-            
-            const newPath = findPath(startCol, startRow, this.currentTargetStation.col, this.currentTargetStation.row, this.tempAvoidArea);
+            const avoidSet = preferredAvoid !== undefined ? preferredAvoid : this.tempAvoidArea;
+
+            const solveWithAvoid = (dynAvoid) => {
+              const sipp = window.__SIPP_PLANNER__;
+              if (PLANNER_MODE === 'SIPP' && sipp && typeof sipp.findSippPath === 'function') {
+                const peerTrajectories = [];
+                const seenPeers = new Set();
+
+                for (const [peerId, sample] of this.zenohPeerHorizons.entries()) {
+                  if (peerId === this.id) continue;
+                  seenPeers.add(peerId);
+                  peerTrajectories.push(sample);
+                }
+                if (typeof fleet !== 'undefined' && Array.isArray(fleet)) {
+                  for (const peer of fleet) {
+                    if (!peer || peer.id === this.id || seenPeers.has(peer.id)) continue;
+                    peerTrajectories.push({
+                      robotId: peer.id,
+                      priority: peer.priority,
+                      rank: peer.getPriorityRank(),
+                      state: peer.state,
+                      x: peer.x,
+                      y: peer.y,
+                      speed: peer.speed || peer.maxSpeed,
+                      simTime,
+                      path: peer.path || [],
+                      pathIndex: peer.pathIndex || 0,
+                      predictedHorizon: peer.predictedHorizon || [],
+                    });
+                  }
+                }
+
+                const result = sipp.findSippPath({
+                  grid,
+                  gridCols: GRID_COLS,
+                  gridRows: GRID_ROWS,
+                  cellSize: CELL_SIZE,
+                  startCol,
+                  startRow,
+                  targetCol: goalTarget.col,
+                  targetRow: goalTarget.row,
+                  nowTime: simTime,
+                  robotSpeed: this.maxSpeed,
+                  robotId: this.id,
+                  robotRank: this.getPriorityRank(),
+                  safetyRadius: SAFETY_RADIUS,
+                  safetyBufferSec: SIPP_TIME_MARGIN,
+                  horizonLimitSec: Math.max(HORIZON_SECONDS * 2.2, 10.0),
+                  avoidDynamicIndices: dynAvoid,
+                  peerTrajectories,
+                });
+                return { path: result.path || [], result };
+              }
+              return {
+                path: findPath(startCol, startRow, goalTarget.col, goalTarget.row, dynAvoid),
+                result: null,
+              };
+            };
+
+            let attempt = solveWithAvoid(avoidSet);
+            // If temporary peer-avoidance box sealed off a narrow aisle, fall back to unrestricted grid
+            if (attempt.path.length === 0 && avoidSet && avoidSet.size > 0) {
+              attempt = solveWithAvoid(null);
+            }
+
+            const newPath = attempt.path;
+            if (attempt.result) {
+              this.plannerAlgorithm = attempt.result.algorithm;
+              if (attempt.result.waitActions > 0 && typeof addTelemetry === 'function') {
+                addTelemetry(
+                  'SIPP',
+                  `${this.id} solved safe-interval path in ${attempt.result.solveMs.toFixed(2)}ms (${attempt.result.waitActions} wait hold${attempt.result.waitActions > 1 ? 's' : ''}, ${attempt.result.intervalsEvaluated} intervals).`
+                );
+              }
+            } else {
+              this.plannerAlgorithm = 'A*';
+            }
+
             if (newPath.length > 0) {
               this.path = newPath;
               this.pathIndex = 0;
-              this.state = 'NAVIGATING';
+              if (this.state !== 'DETOURING') {
+                this.state = 'NAVIGATING';
+              }
               this.spaceTimeConflictPoint = null;
+              this.blockedRetryTimer = 0;
             } else {
               this.state = 'BLOCKED';
-              this.statusReason = 'Path completely obstructed';
+              this.statusReason = 'Path temporarily obstructed — retrying';
+              this.blockedRetryTimer = 0;
             }
             this.updatePredictedHorizon();
+            this.publishZenohHorizon(true);
           }
 
           handleObstacleDetected(col, row) {
@@ -2427,7 +2667,7 @@
               if (d < CELL_SIZE * 1.8) {
                 this.state = 'DETOURING';
                 this.statusReason = 'Dynamic Obstacle Avoidance';
-                addTelemetry('DETOUR', `${this.id} on-board LIDAR detected floor spill at Grid[${col},${row}]. Local A* replan triggered.`);
+                addTelemetry('DETOUR', `${this.id} on-board LIDAR detected floor spill at Grid[${col},${row}]. Local ${PLANNER_MODE === 'SIPP' ? 'SIPP' : 'A*'} replan triggered.`);
                 this.replan();
                 return;
               }
@@ -2482,63 +2722,104 @@
             }
           }
 
-          // --- P2P DECONFLICTION STEP ---
-          evaluateP2PBroadcast(peers) {
+          // --- ECLIPSE ZENOH P2P DECONFLICTION STEP ---
+          evaluateP2PBroadcast(peers, dt = 0.016) {
+            if (this.state === 'CHARGING') return;
+
+            // Publish this AMR's space-time horizon onto Eclipse Zenoh (edgefleet/amr/{id}/horizon)
+            this.publishZenohHorizon(false);
             this.peersInRange.clear();
-            let activeConflict = null;
+
+            const myRank = this.getPriorityRank();
+            let bestYieldConflict = null;
+            let bestRightOfWayConflict = null;
+
+            const effectiveRange = Math.max(COMMS_RADIUS, SAFETY_RADIUS * 3.0);
 
             for (let peer of peers) {
               if (peer === this) continue;
-              const dist = Math.hypot(peer.x - this.x, peer.y - this.y);
-              if (dist <= COMMS_RADIUS) {
-                this.peersInRange.add(peer);
-                // Check future space-time trajectory overlap
-                const conflict = this.detectSpaceTimeConflict(peer);
-                if (conflict) {
-                  activeConflict = conflict;
+              const zenohPeer = this.zenohPeerHorizons.get(peer.id);
+              // Use live pose for immediate physical proximity so stale packets never allow collision
+              const liveDist = Math.hypot(peer.x - this.x, peer.y - this.y);
+              if (liveDist <= effectiveRange) {
+                if (liveDist <= COMMS_RADIUS) {
+                  this.peersInRange.add(peer);
+                }
+                const conflict = this.detectSpaceTimeConflict(peer, zenohPeer?.predictedHorizon);
+                if (!conflict) continue;
+
+                const peerRank = peer.getPriorityRank();
+                const peerStationary = peer.state === 'CHARGING' || peer.state === 'BLOCKED';
+                const mustYield = peerStationary || myRank < peerRank;
+
+                if (mustYield) {
+                  if (!bestYieldConflict || conflict.time < bestYieldConflict.time) {
+                    bestYieldConflict = conflict;
+                  }
+                } else {
+                  if (!bestRightOfWayConflict || conflict.time < bestRightOfWayConflict.time) {
+                    bestRightOfWayConflict = conflict;
+                  }
                 }
               }
             }
 
-            if (activeConflict) {
-              const peer = activeConflict.peer;
-              const conflictTime = activeConflict.time;
-              const conflictLoc = activeConflict.loc;
+            const inEscapeGrace = simTime < this.detourGraceUntil || simTime < this.deadlockEscapeUntil;
+            if (bestYieldConflict && !inEscapeGrace) {
+              const peer = bestYieldConflict.peer;
+              const conflictTime = bestYieldConflict.time;
+              const conflictLoc = bestYieldConflict.loc;
 
-              // Deterministic priority calculation:
-              // Higher score wins right of way. Tie-breaker: lexicographical ID comparison
-              const myRank = this.priority * 100 + (this.id.charCodeAt(4) || 0);
-              const peerRank = peer.priority * 100 + (peer.id.charCodeAt(4) || 0);
-
-              if (myRank < peerRank) {
-                // We are LOWER priority -> WE YIELD
-                if (this.state !== 'YIELDING') {
-                  this.state = 'YIELDING';
-                  this.yieldingTo = peer;
-                  this.statusReason = `Yielding to ${peer.name} (Pri: ${this.priority} < ${peer.priority})`;
-                  this.yieldTimer = 0;
-                  this.deconflictionsCount++;
-                  playConflictBeep();
-                  addTelemetry('DECONFLICT', `[SPACE-TIME CONFLICT] ${this.id} yields to ${peer.id} at (${Math.round(conflictLoc.x)}, ${Math.round(conflictLoc.y)}) t=${conflictTime.toFixed(1)}s [P${this.priority} < P${peer.priority}]`);
-                }
-                this.spaceTimeConflictPoint = { ...conflictLoc, time: conflictTime, peerId: peer.id };
+              if (this.state !== 'YIELDING') {
+                this.state = 'YIELDING';
+                this.yieldingTo = peer;
+                this.statusReason =
+                  peer.state === 'CHARGING'
+                    ? `Clearing parked ${peer.name}`
+                    : `Yielding to ${peer.name} (Pri: ${this.priority} < ${peer.priority})`;
+                this.yieldTimer = 0;
+                this.deconflictionsCount++;
+                playConflictBeep();
+                addTelemetry(
+                  'DECONFLICT',
+                  `[ZENOH SPACE-TIME] ${this.id} yields to ${peer.id} at (${Math.round(conflictLoc.x)}, ${Math.round(conflictLoc.y)}) t=${conflictTime.toFixed(1)}s [P${this.priority} vs P${peer.priority}]`
+                );
               } else {
-                // We are HIGHER priority -> MAINTAIN RIGHT OF WAY
-                if (this.state === 'YIELDING' && this.yieldingTo === peer) {
-                  this.state = 'NAVIGATING';
-                  this.yieldingTo = null;
-                }
-                this.spaceTimeConflictPoint = { ...conflictLoc, time: conflictTime, peerId: peer.id };
-                this.statusReason = `Right-of-Way over ${peer.name}`;
+                this.yieldingTo = peer;
               }
-            } else {
-              // No space-time conflict detected
+              this.spaceTimeConflictPoint = { ...conflictLoc, time: conflictTime, peerId: peer.id };
+            } else if (bestYieldConflict && inEscapeGrace) {
+              // Allow detouring/escaping AMR to pivot and pull away without being re-frozen into YIELDING
+              // (Layer-3 kinematic collision shield still guarantees zero physical collision)
               if (this.state === 'YIELDING') {
-                this.yieldTimer += 0.1;
-                // Wait until peer has cleared or yield timeout
-                if (!this.yieldingTo || Math.hypot(this.yieldingTo.x - this.x, this.yieldingTo.y - this.y) > YIELD_CLEARANCE * 1.5 || this.yieldTimer > 2.0) {
+                this.state = 'DETOURING';
+                this.yieldingTo = null;
+              }
+            } else if (bestRightOfWayConflict) {
+              const peer = bestRightOfWayConflict.peer;
+              if (this.state === 'YIELDING' && this.yieldingTo === peer) {
+                this.state = 'NAVIGATING';
+                this.yieldingTo = null;
+              }
+              this.spaceTimeConflictPoint = {
+                ...bestRightOfWayConflict.loc,
+                time: bestRightOfWayConflict.time,
+                peerId: peer.id,
+              };
+              this.statusReason = `Right-of-Way over ${peer.name}`;
+            } else {
+              // No active space-time conflict detected
+              if (this.state === 'YIELDING') {
+                this.yieldTimer += dt;
+                const peerDist = this.yieldingTo
+                  ? Math.hypot(this.yieldingTo.x - this.x, this.yieldingTo.y - this.y)
+                  : Infinity;
+                const safeReleaseDist = Math.max(YIELD_CLEARANCE * 1.25, SAFETY_RADIUS * 2.0);
+                // Only resume once the peer has genuinely cleared our safety envelope
+                if (!this.yieldingTo || peerDist > safeReleaseDist) {
                   this.state = 'NAVIGATING';
                   this.yieldingTo = null;
+                  this.yieldTimer = 0;
                   this.spaceTimeConflictPoint = null;
                   this.statusReason = 'Cleared intersection; resuming track';
                 }
@@ -2548,30 +2829,175 @@
             }
           }
 
-          detectSpaceTimeConflict(peer) {
-            if (!this.predictedHorizon || !peer.predictedHorizon) return null;
-            const count = Math.min(this.predictedHorizon.length, peer.predictedHorizon.length);
-
-            for (let i = 1; i < count; i++) {
-              const myPos = this.predictedHorizon[i];
-              const peerPos = peer.predictedHorizon[i];
-              const dist = Math.hypot(myPos.x - peerPos.x, myPos.y - peerPos.y);
-
-              if (dist < YIELD_CLEARANCE) {
+          detectSpaceTimeConflict(peer, zenohHorizon = null) {
+            // 1. Immediate close-quarters check (prevents sudden nose-to-nose overlap)
+            const liveDist = Math.hypot(peer.x - this.x, peer.y - this.y);
+            const closeThreshold = Math.max(YIELD_CLEARANCE, SAFETY_RADIUS * 1.7);
+            if (liveDist < closeThreshold) {
+              // Check if we are heading toward the peer
+              const toPeerX = (peer.x - this.x) / (liveDist || 1);
+              const toPeerY = (peer.y - this.y) / (liveDist || 1);
+              const headingDot = Math.cos(this.heading) * toPeerX + Math.sin(this.heading) * toPeerY;
+              if (headingDot > 0.1 || liveDist < SAFETY_RADIUS * 1.35) {
                 return {
-                  peer: peer,
-                  time: myPos.t,
-                  loc: { x: (myPos.x + peerPos.x) / 2, y: (myPos.y + peerPos.y) / 2 }
+                  peer,
+                  time: 0,
+                  loc: { x: (this.x + peer.x) / 2, y: (this.y + peer.y) / 2 },
                 };
+              }
+            }
+
+            // 2. Cross-time horizon overlap check (catches staggered arrivals at same intersection)
+            const peerHorizon =
+              Array.isArray(zenohHorizon) && zenohHorizon.length > 1 ? zenohHorizon : peer.predictedHorizon;
+            if (!this.predictedHorizon || !peerHorizon) return null;
+
+            const conflictRadius = Math.max(YIELD_CLEARANCE, SAFETY_RADIUS * 1.65);
+            const myLen = this.predictedHorizon.length;
+            const peerLen = peerHorizon.length;
+
+            for (let i = 0; i < myLen; i++) {
+              const myPos = this.predictedHorizon[i];
+              for (let j = Math.max(0, i - 1); j <= Math.min(peerLen - 1, i + 1); j++) {
+                const peerPos = peerHorizon[j];
+                if (Math.abs(myPos.t - peerPos.t) > 0.8) continue;
+                const dist = Math.hypot(myPos.x - peerPos.x, myPos.y - peerPos.y);
+                if (dist < conflictRadius) {
+                  // Ignore if we are already moving away from the peer at t=0
+                  if (i === 0 && j === 0 && liveDist > SAFETY_RADIUS * 1.3) continue;
+                  return {
+                    peer,
+                    time: myPos.t,
+                    loc: { x: (myPos.x + peerPos.x) / 2, y: (myPos.y + peerPos.y) / 2 },
+                  };
+                }
               }
             }
             return null;
           }
 
-          // --- KINEMATICS & MOVEMENT UPDATE ---
+          triggerPeerDetour(blockingPeer) {
+            if (simTime - this.lastDetourTime < 0.9) return;
+            this.lastDetourTime = simTime;
+            this.detourGraceUntil = Math.max(this.detourGraceUntil, simTime + 2.6);
+            this.yieldingTo = null;
+            this.yieldTimer = 0;
+            this.tempAvoidArea.clear();
+
+            const myC = Math.floor(this.x / CELL_SIZE);
+            const myR = Math.floor(this.y / CELL_SIZE);
+            const targetC = this.currentTargetStation ? this.currentTargetStation.col : -1;
+            const targetR = this.currentTargetStation ? this.currentTargetStation.row : -1;
+
+            // Block a 3x3 neighborhood around the blocking peer (excluding our own cell & goal)
+            // so SIPP routes out into an open parallel warehouse aisle instead of squeezing against racks
+            if (blockingPeer) {
+              const pc = Math.floor(blockingPeer.x / CELL_SIZE);
+              const pr = Math.floor(blockingPeer.y / CELL_SIZE);
+              for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  const ac = pc + dc;
+                  const ar = pr + dr;
+                  if (ac <= 0 || ac >= GRID_COLS - 1 || ar <= 0 || ar >= GRID_ROWS - 1) continue;
+                  if (ac === myC && ar === myR) continue;
+                  if (ac === targetC && ar === targetR) continue;
+                  if (grid[gridIndex(ac, ar)] === 0) {
+                    this.tempAvoidArea.add(gridIndex(ac, ar));
+                  }
+                }
+              }
+            }
+            if (this.path[this.pathIndex]) {
+              const wp = this.path[this.pathIndex];
+              const wc = Math.floor(wp.x / CELL_SIZE);
+              const wr = Math.floor(wp.y / CELL_SIZE);
+              if (wc > 0 && wc < GRID_COLS - 1 && wr > 0 && wr < GRID_ROWS - 1 && !(wc === myC && wr === myR)) {
+                this.tempAvoidArea.add(gridIndex(wc, wr));
+              }
+            }
+
+            this.state = 'DETOURING';
+            this.statusReason = `SIPP alternate aisle around ${blockingPeer ? blockingPeer.name : 'traffic'}`;
+            addTelemetry(
+              'DETOUR',
+              `${this.id} routing around congested aisle near ${blockingPeer ? blockingPeer.id : 'peer'} via ${PLANNER_MODE === 'SIPP' ? 'SIPP' : 'A*'}.`
+            );
+            this.replan();
+            const avoidSnapshot = new Set(this.tempAvoidArea);
+            setTimeout(() => {
+              avoidSnapshot.forEach((idx) => this.tempAvoidArea.delete(idx));
+            }, 3500);
+          }
+
+          isWorldPointWalkable(wx, wy, rad = 9.5) {
+            const margin = rad + 1.5;
+            if (wx < CELL_SIZE + margin || wx > WORLD_W - CELL_SIZE - margin || wy < CELL_SIZE + margin || wy > WORLD_H - CELL_SIZE - margin) {
+              return false;
+            }
+            const c = Math.floor(wx / CELL_SIZE);
+            const r = Math.floor(wy / CELL_SIZE);
+            if (isBlocked(c, r)) return false;
+
+            // Check 8-point perimeter ring matching 3D chassis half-width (8px + 1.5px buffer = 9.5px < 12.5px half-cell)
+            // so 1-cell obstacle pinch gaps stay cleanly navigable down the center without rack clipping
+            const diag = rad * 0.72;
+            if (
+              isBlocked(Math.floor((wx + rad) / CELL_SIZE), Math.floor(wy / CELL_SIZE)) ||
+              isBlocked(Math.floor((wx - rad) / CELL_SIZE), Math.floor(wy / CELL_SIZE)) ||
+              isBlocked(Math.floor(wx / CELL_SIZE), Math.floor((wy + rad) / CELL_SIZE)) ||
+              isBlocked(Math.floor(wx / CELL_SIZE), Math.floor((wy - rad) / CELL_SIZE)) ||
+              isBlocked(Math.floor((wx + diag) / CELL_SIZE), Math.floor((wy + diag) / CELL_SIZE)) ||
+              isBlocked(Math.floor((wx - diag) / CELL_SIZE), Math.floor((wy + diag) / CELL_SIZE)) ||
+              isBlocked(Math.floor((wx + diag) / CELL_SIZE), Math.floor((wy - diag) / CELL_SIZE)) ||
+              isBlocked(Math.floor((wx - diag) / CELL_SIZE), Math.floor((wy - diag) / CELL_SIZE))
+            ) {
+              return false;
+            }
+            return true;
+          }
+
+          // Compute gentle wall-repulsion vector so rotated 3D chassis stays clear of racks
+          // (in 1-cell gaps, opposite pushes balance at cell center so AMR glides straight through)
+          getWallKeepOutVector(wx, wy) {
+            const cushion = 15.5;
+            const c = Math.floor(wx / CELL_SIZE);
+            const r = Math.floor(wy / CELL_SIZE);
+            let pushX = 0;
+            let pushY = 0;
+
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (dc === 0 && dr === 0) continue;
+                const nc = c + dc;
+                const nr = r + dr;
+                if (!isBlocked(nc, nr)) continue;
+
+                // Closest point on the blocked cell's AABB to (wx, wy)
+                const minX = nc * CELL_SIZE;
+                const maxX = minX + CELL_SIZE;
+                const minY = nr * CELL_SIZE;
+                const maxY = minY + CELL_SIZE;
+                const closestX = Math.max(minX, Math.min(wx, maxX));
+                const closestY = Math.max(minY, Math.min(wy, maxY));
+                const dx = wx - closestX;
+                const dy = wy - closestY;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < cushion && dist > 0.0001) {
+                  const strength = (cushion - dist) / cushion;
+                  pushX += (dx / dist) * strength;
+                  pushY += (dy / dist) * strength;
+                }
+              }
+            }
+            return { x: pushX, y: pushY };
+          }
+
+          // --- KINEMATICS & MOVEMENT UPDATE (WITH ZERO-COLLISION SAFETY SHIELD) ---
           update(dt) {
             // Battery drain / recharge
             if (this.state === 'CHARGING') {
+              this.speed = 0;
               this.battery = Math.min(100, this.battery + dt * 3.5);
               if (this.battery >= 98) {
                 this.state = 'NAVIGATING';
@@ -2588,47 +3014,97 @@
               }
             }
 
-            // If yielding: decelerate smoothly to zero
-            if (this.state === 'YIELDING') {
-              this.speed = Math.max(0, this.speed - dt * 60);
-              this.yieldTimer += dt;
-              // If stuck in yield for too long, execute dynamic detour around conflict point
-              if (this.yieldTimer > 3.2) {
-                addTelemetry('DETOUR', `${this.id} standoff duration exceeded 3.2s. Computing dynamic detour corridor.`);
-                this.state = 'DETOURING';
-                this.statusReason = 'Taking alternate detour';
-                // Add temporary cost to current next waypoint to force detour
-                if (this.path[this.pathIndex]) {
-                  const wp = this.path[this.pathIndex];
-                  this.tempAvoidArea.add(gridIndex(Math.floor(wp.x / CELL_SIZE), Math.floor(wp.y / CELL_SIZE)));
-                  this.replan();
-                  setTimeout(() => this.tempAvoidArea.clear(), 6000);
-                }
+            // Track physical progress for automatic deadlock detection across all active states
+            if (Math.hypot(this.x - this.lastProgressX, this.y - this.lastProgressY) > 14) {
+              this.stallTimer = 0;
+              this.lastProgressX = this.x;
+              this.lastProgressY = this.y;
+            } else {
+              this.stallTimer += dt;
+            }
+
+            // Auto-recover from BLOCKED state whenever floor or peers shift
+            if (this.state === 'BLOCKED') {
+              this.speed = 0;
+              this.blockedRetryTimer += dt;
+              if (this.blockedRetryTimer > 1.2) {
+                this.blockedRetryTimer = 0;
+                this.tempAvoidArea.clear();
+                this.escapeWaypoint = null;
+                this.replan();
               }
+              this.updatePredictedHorizon();
+              this.publishZenohTelemetry();
+              return;
+            }
+
+            // If yielding: brake quickly and detour cleanly if standoff persists
+            if (this.state === 'YIELDING') {
+              this.speed = Math.max(0, this.speed - dt * 160);
+              this.yieldTimer += dt;
+              if (this.yieldTimer > 1.45) {
+                this.yieldTimer = 0;
+                this.triggerPeerDetour(this.yieldingTo);
+              }
+              this.updatePredictedHorizon();
+              this.publishZenohTelemetry();
               return;
             }
 
             if (!this.path || this.pathIndex >= this.path.length) {
               this.speed = 0;
-              // Check if reached station
+              if (this.escapeWaypoint) {
+                this.escapeWaypoint = null;
+                this.state = 'NAVIGATING';
+                this.replan();
+                return;
+              }
               if (this.currentTargetStation) {
                 const distToGoal = Math.hypot(this.currentTargetStation.x - this.x, this.currentTargetStation.y - this.y);
                 if (distToGoal < CELL_SIZE * 1.5) {
                   this.onStationReached();
+                } else {
+                  this.replan();
                 }
               }
               return;
             }
 
-            // Normal Navigation along path
+            // Normal Navigation along SIPP / A* path
             const target = this.path[this.pathIndex];
             const dx = target.x - this.x;
             const dy = target.y - this.y;
             const dist = Math.hypot(dx, dy);
 
-            if (dist < 12) {
+            // Honor SIPP planned wait interval before stepping into a reserved crossing cell
+            if (
+              !this.escapeWaypoint &&
+              simTime >= this.deadlockEscapeUntil &&
+              PLANNER_MODE === 'SIPP' &&
+              this.plannerAlgorithm === 'SIPP' &&
+              typeof target.waitDuration === 'number' &&
+              target.waitDuration > 0.12 &&
+              typeof target.t === 'number' &&
+              simTime < target.t - 0.15 &&
+              dist < CELL_SIZE * 1.4
+            ) {
+              this.speed = Math.max(0, this.speed - dt * 140);
+              this.statusReason = `SIPP Safe-Interval Hold (${Math.max(0, target.t - simTime).toFixed(1)}s)`;
+              this.updatePredictedHorizon();
+              this.publishZenohTelemetry();
+              return;
+            }
+
+            if (dist < 15) {
               this.pathIndex++;
               if (this.pathIndex >= this.path.length) {
+                if (this.escapeWaypoint) {
+                  this.escapeWaypoint = null;
+                  this.state = 'NAVIGATING';
+                  this.statusReason = 'Cleared deadlock — resuming mission';
+                  this.replan();
+                  return;
+                }
                 this.onStationReached();
                 return;
               }
@@ -2640,30 +3116,161 @@
             while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
             while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
-            // Turn smoothly toward waypoint
-            const turnStep = this.turnRate * dt;
+            // Turn smoothly toward waypoint (faster in-place pivot during detour/escape U-turns)
+            const pivotBoost = Math.abs(angleDiff) > 1.1 ? 1.65 : 1.0;
+            const turnStep = this.turnRate * pivotBoost * dt;
             if (Math.abs(angleDiff) < turnStep) {
               this.heading = desiredHeading;
             } else {
               this.heading += Math.sign(angleDiff) * turnStep;
             }
 
-            // Align speed with heading error (slow down during sharp turns)
-            const alignmentFactor = Math.max(0.2, Math.cos(angleDiff));
-            const targetSpeed = this.maxSpeed * alignmentFactor;
+            // Align speed with heading error (pivot in place during sharp >80deg turns)
+            const alignmentFactor = Math.abs(angleDiff) > 1.4 ? 0.05 : Math.max(0.2, Math.cos(angleDiff));
+            let targetSpeed = this.maxSpeed * alignmentFactor;
 
-            // Accelerate / decelerate
-            if (this.speed < targetSpeed) {
-              this.speed = Math.min(targetSpeed, this.speed + dt * 45);
-            } else {
-              this.speed = Math.max(targetSpeed, this.speed - dt * 55);
+            // --- LAYER 3: KINEMATIC COLLISION-AVOIDANCE SHIELD (ROBOTS + RACK WALLS) ---
+            const hardGuardDist = Math.max(SAFETY_RADIUS * 1.38, 35);
+            const slowGuardDist = Math.max(SAFETY_RADIUS * 2.25, 58);
+            let nearestThreat = null;
+            let nearestThreatDist = Infinity;
+            let evadeX = 0;
+            let evadeY = 0;
+
+            const fwdX = Math.cos(this.heading);
+            const fwdY = Math.sin(this.heading);
+
+            for (let peer of fleet) {
+              if (peer === this) continue;
+              const rx = peer.x - this.x;
+              const ry = peer.y - this.y;
+              const d = Math.hypot(rx, ry);
+              if (d >= slowGuardDist) continue;
+
+              const nx = d > 0.001 ? rx / d : 1;
+              const ny = d > 0.001 ? ry / d : 0;
+              const closingDot = fwdX * nx + fwdY * ny;
+
+              if (closingDot > 0.05 || d < hardGuardDist) {
+                if (d < nearestThreatDist) {
+                  nearestThreatDist = d;
+                  nearestThreat = peer;
+                }
+                // Proportional braking as we approach any peer in front of us
+                if (d <= hardGuardDist * 1.12) {
+                  targetSpeed = 0;
+                } else {
+                  const slowFactor = Math.max(0, (d - hardGuardDist) / (slowGuardDist - hardGuardDist));
+                  targetSpeed = Math.min(targetSpeed, this.maxSpeed * slowFactor * 0.75);
+                }
+
+                // Right-hand-rule tangential sidestep + gentle separation away from peer
+                const rightTanX = -ny;
+                const rightTanY = nx;
+                const weight = (slowGuardDist - d) / slowGuardDist;
+                evadeX += (rightTanX * 0.75 - nx * 0.6) * weight;
+                evadeY += (rightTanY * 0.75 - ny * 0.6) * weight;
+              }
             }
 
-            // Move forward
-            this.x += Math.cos(this.heading) * this.speed * dt;
-            this.y += Math.sin(this.heading) * this.speed * dt;
+            // Accelerate / decelerate (fast emergency braking)
+            if (this.speed < targetSpeed) {
+              this.speed = Math.min(targetSpeed, this.speed + dt * 50);
+            } else {
+              const brakeRate = targetSpeed === 0 ? 260 : 100;
+              this.speed = Math.max(targetSpeed, this.speed - dt * brakeRate);
+            }
+
+            let stepX = fwdX * this.speed * dt;
+            let stepY = fwdY * this.speed * dt;
+
+            // Blend tangential sidestep when maneuvering closely around a peer
+            if (nearestThreat && nearestThreatDist < hardGuardDist * 1.35) {
+              const evadeMag = Math.hypot(evadeX, evadeY);
+              if (evadeMag > 0.001) {
+                const sidestepSpeed = Math.min(this.maxSpeed * 0.48, 30);
+                stepX += (evadeX / evadeMag) * sidestepSpeed * dt;
+                stepY += (evadeY / evadeMag) * sidestepSpeed * dt;
+              }
+            }
+
+            // Blend continuous rack-wall keep-out cushion (keeps 3D chassis 16.5px clear of racks)
+            const wallPush = this.getWallKeepOutVector(this.x + stepX, this.y + stepY);
+            if (wallPush.x !== 0 || wallPush.y !== 0) {
+              stepX += wallPush.x * 48 * dt;
+              stepY += wallPush.y * 48 * dt;
+            }
+
+            const isPeerSafeAt = (tx, ty) => {
+              for (let peer of fleet) {
+                if (peer === this) continue;
+                const currD = Math.hypot(peer.x - this.x, peer.y - this.y);
+                const nextD = Math.hypot(peer.x - tx, peer.y - ty);
+                if (nextD < hardGuardDist && nextD < currD + 0.05) {
+                  return false;
+                }
+              }
+              return true;
+            };
+
+            const candX = this.x + stepX;
+            const candY = this.y + stepY;
+
+            // Try full move, then X-slide or Y-slide along rack wall, never violating wall or peer bounds
+            // Use rad = 9.5 (chassis half-width 8px + 1.5px safety) so 1-cell obstacle gaps remain passable
+            let moved = false;
+            if (this.isWorldPointWalkable(candX, candY, 9.5) && isPeerSafeAt(candX, candY)) {
+              this.x = candX;
+              this.y = candY;
+              moved = true;
+            } else if (Math.abs(stepX) > 0.01 && this.isWorldPointWalkable(this.x + stepX, this.y, 9.5) && isPeerSafeAt(this.x + stepX, this.y)) {
+              this.x += stepX;
+              moved = true;
+            } else if (Math.abs(stepY) > 0.01 && this.isWorldPointWalkable(this.x, this.y + stepY, 9.5) && isPeerSafeAt(this.x, this.y + stepY)) {
+              this.y += stepY;
+              moved = true;
+            }
+
+            if (moved) {
+              this.blockedByPeerTimer = Math.max(0, this.blockedByPeerTimer - dt * 2);
+            } else {
+              // Hold safely without violating wall or robot collision envelope
+              this.speed = 0;
+              if (nearestThreat) {
+                this.blockedByPeerTimer += dt;
+                this.statusReason = `Safety Shield Hold (${nearestThreat.name})`;
+                // Try tiny safe back-off away from nearest threat to open passing room
+                const bdx = this.x - nearestThreat.x;
+                const bdy = this.y - nearestThreat.y;
+                const bd = Math.hypot(bdx, bdy) || 1;
+                const backX = this.x + (bdx / bd) * 22 * dt;
+                const backY = this.y + (bdy / bd) * 22 * dt;
+                if (this.isWorldPointWalkable(backX, backY, 9.5) && isPeerSafeAt(backX, backY)) {
+                  this.x = backX;
+                  this.y = backY;
+                }
+                if (this.blockedByPeerTimer > 0.85) {
+                  this.blockedByPeerTimer = 0;
+                  this.triggerPeerDetour(nearestThreat);
+                }
+              } else {
+                // Nudged against a rack/cone corner: gently center into the walkable corridor cell
+                const wp = this.getWallKeepOutVector(this.x, this.y);
+                const cellCenterX = Math.floor(this.x / CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+                const cellCenterY = Math.floor(this.y / CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2;
+                const pullX = (wp.x !== 0 ? wp.x * 32 : (cellCenterX - this.x) * 2.5) * dt;
+                const pullY = (wp.y !== 0 ? wp.y * 32 : (cellCenterY - this.y) * 2.5) * dt;
+                const nx = this.x + pullX;
+                const ny = this.y + pullY;
+                if (this.isWorldPointWalkable(nx, ny, 9.0)) {
+                  this.x = nx;
+                  this.y = ny;
+                }
+              }
+            }
 
             this.updatePredictedHorizon();
+            this.publishZenohTelemetry();
           }
 
           onStationReached() {
@@ -2846,7 +3453,6 @@
         let selectedAMR = fleet[0];
 
         // --- TELEMETRY & STATS SYSTEM ---
-        let simTime = 0;
         let isRunning = true;
         let simSpeed = 2.0;
         let totalDeliveries = 0;
@@ -3738,26 +4344,31 @@
           });
         }
 
-        // --- HARD COLLISION AUDITOR ---
+        // --- HARD COLLISION AUDITOR (WALL-SAFE & CHASSIS-SAFE SEPARATION) ---
         function checkCollisions() {
+          const minClearance = Math.max(32, SAFETY_RADIUS + 6);
           for (let i = 0; i < fleet.length; i++) {
             for (let j = i + 1; j < fleet.length; j++) {
               const a = fleet[i];
               const b = fleet[j];
               const d = Math.hypot(b.x - a.x, b.y - a.y);
-              const minClearance = 24;
               if (d < minClearance) {
-                // Physical repulsion so they side-step and slide around each other
                 const overlap = minClearance - d;
-                const pushX = d === 0 ? Math.random() * overlap : ((a.x - b.x) / d) * (overlap / 2);
-                const pushY = d === 0 ? Math.random() * overlap : ((a.y - b.y) / d) * (overlap / 2);
-                
-                a.x += pushX;
-                a.y += pushY;
-                b.x -= pushX;
-                b.y -= pushY;
+                const nx = d > 0.001 ? (a.x - b.x) / d : Math.cos(i + 1);
+                const ny = d > 0.001 ? (a.y - b.y) / d : Math.sin(i + 1);
+                const pushX = nx * (overlap * 0.52);
+                const pushY = ny * (overlap * 0.52);
 
-                // Only count as critical telemtry if they deeply overlap (meaning they hit head on)
+                if (a.isWorldPointWalkable(a.x + pushX, a.y + pushY, 9.5)) {
+                  a.x += pushX;
+                  a.y += pushY;
+                }
+                if (b.isWorldPointWalkable(b.x - pushX, b.y - pushY, 9.5)) {
+                  b.x -= pushX;
+                  b.y -= pushY;
+                }
+
+                // Only count as critical telemetry if chassis physically breach (< 18px)
                 if (d < 18) {
                   a.collisionsCount++;
                   b.collisionsCount++;
@@ -3771,6 +4382,129 @@
               }
             }
           }
+
+          // Strict rack-wall non-clipping guard for every AMR's 3D chassis
+          for (let amr of fleet) {
+            const wallPush = amr.getWallKeepOutVector(amr.x, amr.y);
+            if (wallPush.x !== 0 || wallPush.y !== 0) {
+              const nx = amr.x + wallPush.x * 2.0;
+              const ny = amr.y + wallPush.y * 2.0;
+              if (amr.isWorldPointWalkable(nx, ny, 9.5)) {
+                amr.x = nx;
+                amr.y = ny;
+              }
+            }
+          }
+        }
+
+        // --- DECENTRALIZED MULTI-AMR DEADLOCK DETECTOR & CORRIDOR UNWIND ---
+        let lastDeadlockCheckTime = 0;
+        function findOpenEscapeCell(amr, otherRobots) {
+          const startC = Math.max(1, Math.min(GRID_COLS - 2, Math.floor(amr.x / CELL_SIZE)));
+          const startR = Math.max(1, Math.min(GRID_ROWS - 2, Math.floor(amr.y / CELL_SIZE)));
+          const occupiedCells = new Set();
+          for (const p of otherRobots) {
+            if (p === amr) continue;
+            const pc = Math.floor(p.x / CELL_SIZE);
+            const pr = Math.floor(p.y / CELL_SIZE);
+            occupiedCells.add(gridIndex(pc, pr));
+          }
+
+          const queue = [{ c: startC, r: startR, depth: 0 }];
+          const visited = new Set([gridIndex(startC, startR)]);
+          let bestCell = null;
+          let bestScore = -Infinity;
+
+          const dirs = [
+            [1, 0], [-1, 0], [0, 1], [0, -1]
+          ];
+
+          while (queue.length > 0) {
+            const curr = queue.shift();
+            if (curr.depth >= 2 && curr.depth <= 7) {
+              const wx = curr.c * CELL_SIZE + CELL_SIZE / 2;
+              const wy = curr.r * CELL_SIZE + CELL_SIZE / 2;
+              // Count open 4-neighbors (higher = wider cross-aisle / staging pocket)
+              let openNeighbors = 0;
+              for (const [dc, dr] of dirs) {
+                if (!isBlocked(curr.c + dc, curr.r + dr)) openNeighbors++;
+              }
+              let minPeerDist = Infinity;
+              for (const p of otherRobots) {
+                if (p === amr) continue;
+                const d = Math.hypot(wx - p.x, wy - p.y);
+                if (d < minPeerDist) minPeerDist = d;
+              }
+              const score = minPeerDist + openNeighbors * 24 - curr.depth * 4;
+              if (minPeerDist > 68 && score > bestScore) {
+                bestScore = score;
+                bestCell = { col: curr.c, row: curr.r, x: wx, y: wy, score };
+              }
+            }
+            if (curr.depth >= 7) continue;
+
+            for (const [dc, dr] of dirs) {
+              const nc = curr.c + dc;
+              const nr = curr.r + dr;
+              if (nc <= 0 || nc >= GRID_COLS - 1 || nr <= 0 || nr >= GRID_ROWS - 1) continue;
+              const idx = gridIndex(nc, nr);
+              if (visited.has(idx)) continue;
+              if (isBlocked(nc, nr) || occupiedCells.has(idx)) continue;
+              visited.add(idx);
+              queue.push({ c: nc, r: nr, depth: curr.depth + 1 });
+            }
+          }
+          return bestCell;
+        }
+
+        function resolveDeadlocks() {
+          if (simTime < lastDeadlockCheckTime) lastDeadlockCheckTime = 0;
+          if (simTime - lastDeadlockCheckTime < 0.45) return;
+          lastDeadlockCheckTime = simTime;
+
+          const stalled = fleet.filter(
+            (amr) => amr.state !== 'CHARGING' && amr.stallTimer > 2.2 && simTime >= amr.deadlockEscapeUntil
+          );
+          if (stalled.length === 0) return;
+
+          // Score each stalled AMR by its best reachable open escape pocket (peels outer-most AMR first!)
+          let bestCandidate = null;
+          for (const amr of stalled) {
+            const escapeCell = findOpenEscapeCell(amr, fleet);
+            if (!escapeCell) continue;
+            const totalScore = escapeCell.score + amr.stallTimer * 10;
+            if (!bestCandidate || totalScore > bestCandidate.totalScore) {
+              bestCandidate = { amr, escapeCell, totalScore };
+            }
+          }
+
+          if (bestCandidate) {
+            const { amr, escapeCell } = bestCandidate;
+            const avoidPeerCells = new Set();
+            for (const peer of fleet) {
+              if (peer === amr) continue;
+              const pc = Math.floor(peer.x / CELL_SIZE);
+              const pr = Math.floor(peer.y / CELL_SIZE);
+              if (pc > 0 && pc < GRID_COLS - 1 && pr > 0 && pr < GRID_ROWS - 1) {
+                avoidPeerCells.add(gridIndex(pc, pr));
+              }
+            }
+
+            amr.deadlockEscapeUntil = simTime + 3.8;
+            amr.detourGraceUntil = simTime + 3.8;
+            amr.escapeWaypoint = escapeCell;
+            amr.yieldingTo = null;
+            amr.yieldTimer = 0;
+            amr.stallTimer = 0;
+            amr.blockedByPeerTimer = 0;
+            amr.state = 'DETOURING';
+            amr.statusReason = 'Deadlock Unwind -> Open Aisle';
+            amr.replan(escapeCell, avoidPeerCells);
+            addTelemetry(
+              'DETOUR',
+              `[DEADLOCK RECOVERY] ${amr.id} peeling out to open aisle Grid[${escapeCell.col},${escapeCell.row}] to unwind corridor congestion.`
+            );
+          }
         }
 
         // --- MAIN SIMULATION LOOP ---
@@ -3780,24 +4514,34 @@
         function mainLoop(now) {
           const rawDt = (now - lastTime) / 1000;
           lastTime = now;
-          const dt = Math.min(0.1, rawDt) * (isRunning ? simSpeed : 0);
+          const totalDt = Math.min(0.1, rawDt) * (isRunning ? simSpeed : 0);
 
-          if (isRunning) {
-            simTime += dt;
+          if (isRunning && totalDt > 0) {
+            // Sub-step simulation at max 0.04s per step so 4x speed never tunnels across safety shields
+            const subSteps = Math.max(1, Math.ceil(totalDt / 0.04));
+            const stepDt = totalDt / subSteps;
+
+            for (let s = 0; s < subSteps; s++) {
+              simTime += stepDt;
+
+              // 1. Eclipse Zenoh P2P Neighborhood Horizon Exchange
+              fleet.forEach(amr => {
+                amr.evaluateP2PBroadcast(fleet, stepDt);
+              });
+
+              // 2. Decentralized Multi-AMR Deadlock Detector & Corridor Unwind
+              resolveDeadlocks();
+
+              // 3. Kinematics & Collision-Avoidance Shield Update
+              fleet.forEach(amr => {
+                amr.update(stepDt);
+              });
+
+              // 4. Wall-Safe Collision Separation Auditor
+              checkCollisions();
+            }
+
             document.getElementById('hdr-sim-time').textContent = formatSimTime(simTime);
-
-            // 1. P2P Neighborhood Horizon Exchange
-            fleet.forEach(amr => {
-              amr.evaluateP2PBroadcast(fleet);
-            });
-
-            // 2. Kinematics & Physics update
-            fleet.forEach(amr => {
-              amr.update(dt);
-            });
-
-            // 3. Collision safety check
-            checkCollisions();
 
             // 4. Update packet telemetry rate every second
             secondTimer += rawDt;
@@ -3813,6 +4557,7 @@
 
               // Update D3 Throughput metrics & chart
               updateThroughputMetrics();
+              updateSippZenohMetricsUI();
             }
           }
 
@@ -3982,9 +4727,11 @@
           if (!logContainer) return;
           const filtered = telemetryLogs.filter(item => {
             if (currentFilter === 'ALL') return true;
+            if (currentFilter === 'SIPP') return item.tag === 'SIPP';
+            if (currentFilter === 'ZENOH') return item.tag === 'ZENOH' || item.tag === 'P2P';
             if (currentFilter === 'CONFLICT') return item.tag === 'DECONFLICT';
             if (currentFilter === 'DETOUR') return item.tag === 'DETOUR' || item.tag === 'OBSTACLE';
-            if (currentFilter === 'P2P') return item.tag === 'P2P' || item.tag === 'MISSION';
+            if (currentFilter === 'P2P') return item.tag === 'P2P' || item.tag === 'ZENOH' || item.tag === 'MISSION';
             return true;
           });
 
@@ -4800,6 +5547,45 @@
         const lblCfgHorizon = document.getElementById('lbl-cfg-horizon');
         const cfgBattery = document.getElementById('cfg-battery');
         const lblCfgBattery = document.getElementById('lbl-cfg-battery');
+        const cfgPlannerMode = document.getElementById('cfg-planner-mode');
+        const lblCfgPlanner = document.getElementById('lbl-cfg-planner');
+        const cfgSippMargin = document.getElementById('cfg-sipp-margin');
+        const lblCfgSippMargin = document.getElementById('lbl-cfg-sipp-margin');
+        const cfgZenohUrl = document.getElementById('cfg-zenoh-url');
+        const lblCfgZenohStatus = document.getElementById('lbl-cfg-zenoh-status');
+
+        function updateSippZenohMetricsUI() {
+          const sippStats = window.__SIPP_PLANNER__?.getStats?.();
+          const zenohStats = window.__ZENOH_P2P__?.getStats?.();
+          const modeEl = document.getElementById('metric-sipp-mode');
+          const solveEl = document.getElementById('metric-sipp-solve');
+          const rateEl = document.getElementById('metric-zenoh-rate');
+          const peersEl = document.getElementById('metric-zenoh-peers');
+          const badgeEl = document.getElementById('badge-zenoh-mode');
+          const keysEl = document.getElementById('metric-zenoh-keys');
+
+          if (modeEl) {
+            modeEl.textContent = PLANNER_MODE === 'SIPP' ? 'SIPP (Safe-Interval)' : 'Spatial A*';
+          }
+          if (solveEl && sippStats) {
+            solveEl.textContent = `${sippStats.avgSolveMs.toFixed(2)} ms • ${sippStats.totalWaitActions} waits`;
+          }
+          if (zenohStats) {
+            if (rateEl) rateEl.textContent = `${zenohStats.msgsPerSec} msg/s`;
+            if (peersEl) peersEl.textContent = `${zenohStats.publishers} pubs • ${zenohStats.subscribers} subs`;
+            if (badgeEl) {
+              badgeEl.textContent =
+                zenohStats.mode === 'EXTERNAL_ZENOHD'
+                  ? 'EXTERNAL ZENOHD'
+                  : zenohStats.mode === 'BACKEND_ZENOH_ROUTER'
+                    ? 'ZENOH ROUTER LIVE'
+                    : 'ZENOH P2P MESH';
+            }
+            if (keysEl && zenohStats.activeKeyExprs.length > 0) {
+              keysEl.textContent = `Active KeyExpr (${zenohStats.activeKeyExprs.length}): ${zenohStats.activeKeyExprs.slice(0, 4).join(' • ')}`;
+            }
+          }
+        }
 
         function populateSystemConfig() {
           if (cfgComms) { cfgComms.value = COMMS_RADIUS; if (lblCfgComms) lblCfgComms.textContent = COMMS_RADIUS + ' px'; }
@@ -4807,6 +5593,18 @@
           if (cfgYield) { cfgYield.value = YIELD_CLEARANCE; if (lblCfgYield) lblCfgYield.textContent = YIELD_CLEARANCE + ' px'; }
           if (cfgHorizon) { cfgHorizon.value = HORIZON_SECONDS; if (lblCfgHorizon) lblCfgHorizon.textContent = HORIZON_SECONDS + ' s'; }
           if (cfgBattery) { cfgBattery.value = BATTERY_DRAIN_MULTIPLIER; if (lblCfgBattery) lblCfgBattery.textContent = BATTERY_DRAIN_MULTIPLIER.toFixed(2) + 'x'; }
+          if (cfgPlannerMode) { cfgPlannerMode.value = PLANNER_MODE; if (lblCfgPlanner) lblCfgPlanner.textContent = PLANNER_MODE === 'SIPP' ? 'SIPP' : 'A*'; }
+          if (cfgSippMargin) { cfgSippMargin.value = SIPP_TIME_MARGIN; if (lblCfgSippMargin) lblCfgSippMargin.textContent = SIPP_TIME_MARGIN.toFixed(1) + ' s'; }
+          const zStats = window.__ZENOH_P2P__?.getStats?.();
+          if (cfgZenohUrl && zStats) cfgZenohUrl.value = zStats.externalRouterUrl || '';
+          if (lblCfgZenohStatus && zStats) {
+            lblCfgZenohStatus.textContent =
+              zStats.mode === 'EXTERNAL_ZENOHD'
+                ? 'External zenohd Connected'
+                : zStats.mode === 'BACKEND_ZENOH_ROUTER'
+                  ? 'Built-in /zenoh-ws Connected'
+                  : 'Local Zenoh P2P Mesh';
+          }
         }
 
         window.openSystemConfig = function() {
@@ -4827,6 +5625,8 @@
         cfgYield?.addEventListener('input', e => { if (lblCfgYield) lblCfgYield.textContent = e.target.value + ' px'; });
         cfgHorizon?.addEventListener('input', e => { if (lblCfgHorizon) lblCfgHorizon.textContent = e.target.value + ' s'; });
         cfgBattery?.addEventListener('input', e => { if (lblCfgBattery) lblCfgBattery.textContent = parseFloat(e.target.value).toFixed(2) + 'x'; });
+        cfgPlannerMode?.addEventListener('change', e => { if (lblCfgPlanner) lblCfgPlanner.textContent = e.target.value === 'SIPP' ? 'SIPP' : 'A*'; });
+        cfgSippMargin?.addEventListener('input', e => { if (lblCfgSippMargin) lblCfgSippMargin.textContent = parseFloat(e.target.value).toFixed(1) + ' s'; });
 
         document.getElementById('btn-apply-sys-config')?.addEventListener('click', () => {
           if (cfgComms) COMMS_RADIUS = parseFloat(cfgComms.value);
@@ -4834,8 +5634,19 @@
           if (cfgYield) YIELD_CLEARANCE = parseFloat(cfgYield.value);
           if (cfgHorizon) HORIZON_SECONDS = parseFloat(cfgHorizon.value);
           if (cfgBattery) BATTERY_DRAIN_MULTIPLIER = parseFloat(cfgBattery.value);
+          if (cfgPlannerMode) PLANNER_MODE = cfgPlannerMode.value === 'ASTAR' ? 'ASTAR' : 'SIPP';
+          if (cfgSippMargin) SIPP_TIME_MARGIN = parseFloat(cfgSippMargin.value);
 
-          addTelemetry('P2P', `System Parameters Tuned: Comms=${COMMS_RADIUS}px, Safety=${SAFETY_RADIUS}px, Yield=${YIELD_CLEARANCE}px, Horizon=${HORIZON_SECONDS}s, BattDrain=${BATTERY_DRAIN_MULTIPLIER}x`);
+          if (cfgZenohUrl && window.__ZENOH_P2P__?.setExternalRouterUrl) {
+            const zRes = window.__ZENOH_P2P__.setExternalRouterUrl(cfgZenohUrl.value || '');
+            addTelemetry('ZENOH', zRes.message);
+          }
+
+          // Replan fleet in priority order so SIPP safe intervals update immediately
+          [...fleet].sort((a, b) => b.getPriorityRank() - a.getPriorityRank()).forEach(amr => amr.replan());
+          updateSippZenohMetricsUI();
+
+          addTelemetry('P2P', `Protocol Tuned: Planner=${PLANNER_MODE} (Margin=${SIPP_TIME_MARGIN.toFixed(1)}s), Comms=${COMMS_RADIUS}px, Yield=${YIELD_CLEARANCE}px, Horizon=${HORIZON_SECONDS}s`);
           closeSystemConfig();
         });
 
@@ -4845,9 +5656,27 @@
           YIELD_CLEARANCE = 44;
           HORIZON_SECONDS = 4.5;
           BATTERY_DRAIN_MULTIPLIER = 1.0;
+          PLANNER_MODE = 'SIPP';
+          SIPP_TIME_MARGIN = 1.0;
+          window.__ZENOH_P2P__?.setExternalRouterUrl?.('');
           populateSystemConfig();
-          addTelemetry('P2P', 'System parameters restored to factory defaults.');
+          [...fleet].sort((a, b) => b.getPriorityRank() - a.getPriorityRank()).forEach(amr => amr.replan());
+          updateSippZenohMetricsUI();
+          addTelemetry('P2P', 'System parameters restored to factory defaults (SIPP + Eclipse Zenoh).');
         });
+
+        window.__INIT_SIPP_ZENOH__ = () => {
+          const zenoh = window.__ZENOH_P2P__;
+          if (zenoh) {
+            zenoh.connect();
+            fleet.forEach(amr => amr.bindZenohNode(zenoh));
+            addTelemetry('ZENOH', 'Eclipse Zenoh P2P session active on key expressions: edgefleet/amr/*/horizon, edgefleet/amr/*/telemetry, edgefleet/obstacles/dynamic');
+          }
+          // Prioritized initial SIPP planning pass (highest priority reserves safe intervals first)
+          [...fleet].sort((a, b) => b.getPriorityRank() - a.getPriorityRank()).forEach(amr => amr.replan());
+          addTelemetry('SIPP', 'SIPP (Safe Interval Path Planning) initialized across fleet with dynamic time-window reservations.');
+          updateSippZenohMetricsUI();
+        };
 
         // 3. Layout Raw JSON Modal
         const modalJson = document.getElementById('modal-layout-json');
@@ -5122,6 +5951,8 @@
             }
           },
           getSystemParameters: () => ({
+            plannerMode: PLANNER_MODE,
+            sippTimeMargin: SIPP_TIME_MARGIN,
             commsRadius: COMMS_RADIUS,
             safetyRadius: SAFETY_RADIUS,
             yieldClearance: YIELD_CLEARANCE,
@@ -5130,6 +5961,8 @@
           }),
           setSystemParameters: (params) => {
             if (!params) return;
+            if (params.plannerMode === 'SIPP' || params.plannerMode === 'ASTAR') PLANNER_MODE = params.plannerMode;
+            if (typeof params.sippTimeMargin === 'number') SIPP_TIME_MARGIN = params.sippTimeMargin;
             if (typeof params.commsRadius === 'number') COMMS_RADIUS = params.commsRadius;
             if (typeof params.safetyRadius === 'number') SAFETY_RADIUS = params.safetyRadius;
             if (typeof params.yieldClearance === 'number') YIELD_CLEARANCE = params.yieldClearance;
@@ -5137,8 +5970,10 @@
             if (typeof params.batteryDrainMultiplier === 'number') BATTERY_DRAIN_MULTIPLIER = params.batteryDrainMultiplier;
             populateSystemConfig();
           },
+          getSippStats: () => window.__SIPP_PLANNER__?.getStats?.() || null,
+          getZenohStats: () => window.__ZENOH_P2P__?.getStats?.() || null,
           getTelemetrySnapshot: () => {
-            return fleet.map(f => `${f.id} (${f.name}): Pos=(${Math.round(f.x)}, ${Math.round(f.y)}), Battery=${Math.round(f.battery)}%, State=${f.state}, Priority=${f.priority} (${f.priorityReason}), Target=${f.currentTargetStation?.name || 'None'}, CarryingPayload=${f.carryingPayload ? 'Yes' : 'No'}`).join('\n');
+            return fleet.map(f => `${f.id} (${f.name}): Pos=(${Math.round(f.x)}, ${Math.round(f.y)}), Battery=${Math.round(f.battery)}%, State=${f.state}, Planner=${f.plannerAlgorithm || PLANNER_MODE}, Priority=${f.priority} (${f.priorityReason}), Target=${f.currentTargetStation?.name || 'None'}, CarryingPayload=${f.carryingPayload ? 'Yes' : 'No'}`).join('\n');
           },
           setZoom,
           resetZoom,
@@ -5379,9 +6214,12 @@
     </script>
     <script type="module">
       import '/src/backend-config.ts';
+      import '/src/sipp-planner.ts';
+      import '/src/zenoh-p2p.ts';
       import { initAmrAiAndCloud } from '/src/amr-ai-cloud.ts';
       import '/src/main.tsx';
       window.__START_FLEET_BRIDGE__?.();
+      window.__INIT_SIPP_ZENOH__?.();
       window.addEventListener('DOMContentLoaded', () => {
         initAmrAiAndCloud();
         window.__START_FLEET_BRIDGE__?.();

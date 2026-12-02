@@ -1907,6 +1907,169 @@ fleetWss.on("connection", (ws: WebSocket, req) => {
   });
 });
 
+// --- ECLIPSE ZENOH KEY-EXPRESSION P2P ROUTER (/zenoh-ws + /api/zenoh/*) ---
+interface ZenohRetainedSample {
+  keyExpr: string;
+  payload: unknown;
+  encoding: string;
+  timestamp: number;
+  senderId: string;
+}
+
+function matchZenohKeyExpr(keyExpr: string, pattern: string): boolean {
+  if (keyExpr === pattern || pattern === "**") return true;
+  const keyChunks = keyExpr.split("/").filter(Boolean);
+  const patChunks = pattern.split("/").filter(Boolean);
+  const memo = new Map<string, boolean>();
+
+  const match = (ki: number, pi: number): boolean => {
+    const mKey = `${ki}:${pi}`;
+    const cached = memo.get(mKey);
+    if (cached !== undefined) return cached;
+    let res = false;
+    if (ki === keyChunks.length && pi === patChunks.length) {
+      res = true;
+    } else if (pi < patChunks.length && patChunks[pi] === "**") {
+      res = match(ki, pi + 1) || (ki < keyChunks.length && match(ki + 1, pi));
+    } else if (ki < keyChunks.length && pi < patChunks.length) {
+      if (patChunks[pi] === "*" || patChunks[pi] === keyChunks[ki]) {
+        res = match(ki + 1, pi + 1);
+      }
+    }
+    memo.set(mKey, res);
+    return res;
+  };
+  return match(0, 0);
+}
+
+const zenohWss = new WebSocketServer({ noServer: true });
+const zenohPeers = new Map<WebSocket, { peerId: string; subscriptions: Set<string> }>();
+const zenohStore = new Map<string, ZenohRetainedSample>();
+let zenohTotalMessages = 0;
+
+function publishZenohSample(sample: ZenohRetainedSample, excludeWs?: WebSocket) {
+  zenohStore.set(sample.keyExpr, sample);
+  if (zenohStore.size > 300) {
+    const oldestKey = zenohStore.keys().next().value;
+    if (oldestKey) zenohStore.delete(oldestKey);
+  }
+  zenohTotalMessages++;
+
+  const frame = JSON.stringify({
+    op: "sample",
+    keyExpr: sample.keyExpr,
+    payload: sample.payload,
+    encoding: sample.encoding,
+    timestamp: sample.timestamp,
+    senderId: sample.senderId,
+  });
+
+  for (const [peerWs, meta] of zenohPeers.entries()) {
+    if (peerWs === excludeWs || peerWs.readyState !== WebSocket.OPEN) continue;
+    for (const pat of meta.subscriptions) {
+      if (matchZenohKeyExpr(sample.keyExpr, pat)) {
+        peerWs.send(frame);
+        break;
+      }
+    }
+  }
+}
+
+zenohWss.on("connection", (ws: WebSocket, req) => {
+  const url = new URL(req.url || "/zenoh-ws", `http://${req.headers.host || "localhost"}`);
+  const peerId = String(url.searchParams.get("peer") || `zpeer-${Math.random().toString(36).slice(2, 8)}`).slice(0, 48);
+  zenohPeers.set(ws, { peerId, subscriptions: new Set() });
+
+  sendWsJson(ws, {
+    op: "welcome",
+    protocol: "eclipse-zenoh-ws-bridge/1.0",
+    peerId,
+    routerPeers: zenohPeers.size,
+  });
+
+  ws.on("message", (raw: any) => {
+    try {
+      const msg = JSON.parse(raw.toString());
+      const meta = zenohPeers.get(ws);
+      if (!meta) return;
+
+      if (msg.op === "subscribe" && typeof msg.keyExpr === "string" && msg.keyExpr.length <= 160) {
+        meta.subscriptions.add(msg.keyExpr);
+        return;
+      }
+      if (msg.op === "unsubscribe" && typeof msg.keyExpr === "string") {
+        meta.subscriptions.delete(msg.keyExpr);
+        return;
+      }
+      if (msg.op === "put" && typeof msg.keyExpr === "string" && msg.keyExpr.length <= 160) {
+        const sample: ZenohRetainedSample = {
+          keyExpr: msg.keyExpr,
+          payload: msg.payload,
+          encoding: String(msg.encoding || "application/json").slice(0, 64),
+          timestamp: typeof msg.timestamp === "number" ? msg.timestamp : Date.now(),
+          senderId: String(msg.senderId || meta.peerId).slice(0, 48),
+        };
+        publishZenohSample(sample, ws);
+        return;
+      }
+      if (msg.op === "get" && typeof msg.selector === "string" && msg.selector.length <= 160) {
+        const matches: ZenohRetainedSample[] = [];
+        for (const [k, sample] of zenohStore.entries()) {
+          if (matchZenohKeyExpr(k, msg.selector)) {
+            matches.push(sample);
+          }
+        }
+        sendWsJson(ws, { op: "reply", requestId: msg.requestId || null, selector: msg.selector, samples: matches });
+      }
+    } catch {
+      // Ignore malformed Zenoh frames
+    }
+  });
+
+  ws.on("close", () => {
+    zenohPeers.delete(ws);
+  });
+});
+
+app.get("/api/zenoh/status", (_req, res) => {
+  res.json({
+    ok: true,
+    protocol: "eclipse-zenoh-ws-bridge/1.0",
+    wsEndpoint: "/zenoh-ws",
+    connectedPeers: zenohPeers.size,
+    retainedKeys: zenohStore.size,
+    totalMessagesRouted: zenohTotalMessages,
+    keyExprs: Array.from(zenohStore.keys()).slice(0, 50),
+  });
+});
+
+app.get("/api/zenoh/query", (req, res) => {
+  const selector = String(req.query.selector || "edgefleet/**").slice(0, 160);
+  const samples: ZenohRetainedSample[] = [];
+  for (const [k, sample] of zenohStore.entries()) {
+    if (matchZenohKeyExpr(k, selector)) {
+      samples.push(sample);
+    }
+  }
+  res.json({ ok: true, selector, count: samples.length, samples });
+});
+
+app.put("/api/zenoh/put", (req, res) => {
+  const keyExpr = String(req.body?.keyExpr || "").trim().slice(0, 160);
+  if (!keyExpr) {
+    return res.status(400).json({ error: "keyExpr is required." });
+  }
+  const sample: ZenohRetainedSample = {
+    keyExpr,
+    payload: req.body?.payload ?? null,
+    encoding: String(req.body?.encoding || "application/json").slice(0, 64),
+    timestamp: Date.now(),
+    senderId: String(req.body?.senderId || "rest-bridge").slice(0, 48),
+  };
+  publishZenohSample(sample);
+  res.json({ ok: true, sample });
+});
+
 // WebSocket for gemini-3.8-live
 const wss = new WebSocketServer({ noServer: true });
 
@@ -1919,6 +2082,10 @@ server.on("upgrade", (req, socket, head) => {
   } else if (pathname === "/fleet-ws") {
     fleetWss.handleUpgrade(req, socket, head, (ws) => {
       fleetWss.emit("connection", ws, req);
+    });
+  } else if (pathname === "/zenoh-ws") {
+    zenohWss.handleUpgrade(req, socket, head, (ws) => {
+      zenohWss.emit("connection", ws, req);
     });
   }
 });
@@ -1979,9 +2146,9 @@ wss.on("connection", async (clientWs: WebSocket) => {
   }
 });
 
-// Keepalive ping for cloud proxies (Render) so /fleet-ws and /live stay open
+// Keepalive ping for cloud proxies (Render) so /fleet-ws, /zenoh-ws, and /live stay open
 setInterval(() => {
-  for (const ws of [...dashboardClients, ...mobileClients, ...botClients.keys()]) {
+  for (const ws of [...dashboardClients, ...mobileClients, ...botClients.keys(), ...zenohPeers.keys()]) {
     if (ws.readyState === WebSocket.OPEN) {
       ws.ping();
     }
@@ -2012,8 +2179,8 @@ async function start() {
       res.json({
         status: "ok",
         service: "EdgeFleet AI Backend",
-        wsEndpoints: ["/fleet-ws", "/live"],
-        apiEndpoints: ["/api/health", "/api/orders", "/api/fleet/status", "/api/devices", "/api/network-info"],
+        wsEndpoints: ["/fleet-ws", "/zenoh-ws", "/live"],
+        apiEndpoints: ["/api/health", "/api/orders", "/api/fleet/status", "/api/zenoh/status", "/api/zenoh/query", "/api/devices", "/api/network-info"],
       });
     });
   }
